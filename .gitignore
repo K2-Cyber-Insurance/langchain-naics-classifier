@@ -2,7 +2,6 @@
 __pycache__/
 *.py[cod]
 *$py.class
-*.so
 .Python
 build/
 develop-eggs/
@@ -32,14 +31,18 @@ ENV/
 .vscode/
 *.swp
 *.swo
+.DS_Store
 
-# Logs
+# Project specific
+chunking_results/
 *.log
+reference-docs/
+.pytest_cache/
+.cursor/
 
 # Test coverage
 .coverage
 htmlcov/
-.pytest_cache/
 
 # Playwright
 node_modules/
