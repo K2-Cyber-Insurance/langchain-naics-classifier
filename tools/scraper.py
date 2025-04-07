@@ -1,4 +1,4 @@
-from typing import Dict, Optional, List
+from typing import Dict, Optional, List, Any
 import asyncio
 from urllib.parse import urlparse
 import validators
@@ -8,15 +8,20 @@ from pydantic import BaseModel, AnyHttpUrl
 from cachetools import TTLCache
 import logging
 from datetime import timedelta
+import aiohttp
+from dataclasses import dataclass
+import re
+import json
 
 # Configure logging to track scraping operations and debugging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 # Cache for storing scraped content
-content_cache: Dict[str, 'ScrapedContent'] = {}
+content_cache: Dict[str, Any] = {}
 
-class ScrapedContent(BaseModel):
+@dataclass
+class ScrapedContent:
     """
     Pydantic model for structured website content storage and validation.
     
@@ -26,16 +31,18 @@ class ScrapedContent(BaseModel):
         description (Optional[str]): Meta description if available
         main_content (str): Primary text content from the page
         headings (List[str]): All h1, h2, and h3 headings found
-        meta_keywords (Optional[str]): Meta keywords if available
+        meta_keywords (str): Meta keywords if available
         error (Optional[str]): Error message if scraping failed
+        used_js (bool): Whether JavaScript rendering was used
     """
     url: str
     title: str
-    description: Optional[str] = None
+    description: Optional[str]
     main_content: str
     headings: List[str]
-    meta_keywords: Optional[str] = None
-    error: Optional[str] = None
+    meta_keywords: str
+    error: Optional[str]
+    used_js: bool
 
     def __eq__(self, other):
         if not isinstance(other, ScrapedContent):
@@ -46,58 +53,179 @@ class ScrapedContent(BaseModel):
             self.main_content == other.main_content and
             self.headings == other.headings and
             self.meta_keywords == other.meta_keywords and
-            self.error == other.error
+            self.error == other.error and
+            self.used_js == other.used_js
         )
 
-async def scrape_website(url: str, use_js: bool = False, page=None) -> ScrapedContent:
-    """
-    Scrape a website and return its content.
-    
-    Args:
-        url (str): The URL to scrape
-        use_js (bool): Whether to use Playwright for JavaScript rendering
-        page (Page, optional): A Playwright page object for testing purposes
-    
-    Returns:
-        ScrapedContent: The scraped content
-    """
+async def _needs_javascript(url: str) -> bool:
+    """Check if a website requires JavaScript to render its content"""
     try:
-        if not url or not isinstance(url, str) or not validators.url(url):
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, headers={'User-Agent': 'Mozilla/5.0'}, timeout=30) as response:
+                if response.status != 200:
+                    return False
+                
+                html = await response.text()
+                soup = BeautifulSoup(html, 'html.parser')
+                
+                # Check for common JavaScript framework indicators
+                indicators = [
+                    # React
+                    'data-reactroot',
+                    'data-reactid',
+                    'data-react-checksum',
+                    # Next.js
+                    '__NEXT_DATA__',
+                    # Vue
+                    'data-v-',
+                    # Angular
+                    'ng-version',
+                    # SPA indicators
+                    '<div id="app">',
+                    '<div id="root">',
+                    # Loading states
+                    'Loading...',
+                    'Loading data...',
+                    # Minimal content
+                    lambda tag: tag.name == 'body' and len(tag.get_text(strip=True)) < 50
+                ]
+                
+                for indicator in indicators:
+                    if callable(indicator):
+                        if soup.find(indicator):
+                            return True
+                    else:
+                        if soup.find(attrs={indicator: True}) or indicator in html:
+                            return True
+                
+                return False
+    except Exception as e:
+        logger.error(f"Error checking JavaScript requirement for {url}: {str(e)}")
+        raise  # Re-raise the exception to be handled by the caller
+
+async def scrape_website(url: str) -> ScrapedContent:
+    """Scrape a website and return its content"""
+    # Validate URL
+    try:
+        parsed = urlparse(url)
+        if not all([parsed.scheme, parsed.netloc]):
             return ScrapedContent(
-                url=str(url),
+                url=url,
                 title="Invalid URL",
+                description=None,
                 main_content="",
                 headings=[],
                 meta_keywords="",
-                error="Invalid URL provided"
+                error="Invalid URL provided",
+                used_js=False
             )
+    except Exception as e:
+        return ScrapedContent(
+            url=url,
+            title="Invalid URL",
+            description=None,
+            main_content="",
+            headings=[],
+            meta_keywords="",
+            error=str(e),
+            used_js=False
+        )
 
-        # Return cached content if available
-        if url in content_cache:
-            logger.info(f"Returning cached content for {url}")
-            return content_cache[url]
+    # Check cache first
+    if url in content_cache:
+        return content_cache[url]
 
-        # Scrape the content
-        if use_js:
-            result = await _scrape_with_playwright(url, page)
-        else:
-            result = await _scrape_with_beautifulsoup(url)
-
-        # Cache successful results
-        if not result.error:
+    try:
+        # Check if JavaScript is required
+        needs_js = await _needs_javascript(url)
+        
+        if needs_js:
+            # Use Playwright for JavaScript-heavy sites
+            result = await _scrape_with_playwright(url)
+            result.used_js = True
             content_cache[url] = result
+            return result
+        else:
+            # Use aiohttp for static sites
+            async with aiohttp.ClientSession() as session:
+                async with session.get(url, headers={'User-Agent': 'Mozilla/5.0'}, timeout=30) as response:
+                    if response.status != 200:
+                        return ScrapedContent(
+                            url=url,
+                            title="Error",
+                            description=None,
+                            main_content="",
+                            headings=[],
+                            meta_keywords="",
+                            error=f"HTTP {response.status}",
+                            used_js=False
+                        )
+                    html = await response.text()
+                    # Parse HTML for static sites
+                    soup = BeautifulSoup(html, 'html.parser')
+                    title = soup.title.string.strip() if soup.title else ""
 
+        # Extract description
+        description = None
+        meta_desc = soup.find('meta', attrs={'name': 'description'})
+        if meta_desc:
+            description = meta_desc.get('content', '').strip()
+
+        # Extract main content
+        main = soup.find('main') or soup.find('article') or soup.find('div', class_=re.compile(r'content|main|article'))
+        if not main:
+            main = soup.find('body')
+
+        # Clean content
+        for element in main.find_all(['script', 'style', 'noscript', 'iframe']):
+            element.decompose()
+
+        # Remove hidden elements
+        for element in main.find_all(style=re.compile(r'display:\s*none|visibility:\s*hidden')):
+            element.decompose()
+
+        # Remove copyright notices
+        for element in main.find_all(string=re.compile(r'Copyright|©', re.IGNORECASE)):
+            element.parent.decompose()
+
+        # Extract headings
+        headings = [h.get_text(strip=True) for h in main.find_all(['h1', 'h2', 'h3', 'h4', 'h5', 'h6'])]
+
+        # Extract meta keywords
+        meta_keywords = ""
+        meta_keywords_tag = soup.find('meta', attrs={'name': 'keywords'})
+        if meta_keywords_tag:
+            meta_keywords = meta_keywords_tag.get('content', '').strip()
+
+        # Get main content text
+        main_content = main.get_text(separator=' ', strip=True)
+        main_content = re.sub(r'\s+', ' ', main_content)  # Normalize whitespace
+
+        # Create and cache the result
+        result = ScrapedContent(
+            url=url,
+            title=title,
+            description=description,
+            main_content=main_content,
+            headings=headings,
+            meta_keywords=meta_keywords,
+            error=None,
+            used_js=needs_js
+        )
+        content_cache[url] = result
         return result
 
     except Exception as e:
         logger.error(f"Error scraping {url}: {str(e)}")
         return ScrapedContent(
             url=url,
-            title="",
+            title="Error",
+            description=None,
             main_content="",
             headings=[],
             meta_keywords="",
-            error=str(e)
+            error=str(e),
+            used_js=False
         )
 
 async def _scrape_with_playwright(url: str, page=None) -> ScrapedContent:
@@ -170,7 +298,6 @@ async def _scrape_with_beautifulsoup(url: str) -> ScrapedContent:
     Returns:
         ScrapedContent: Structured content from the static page
     """
-    import aiohttp
     from aiohttp import ClientError, ClientResponseError
     
     try:
