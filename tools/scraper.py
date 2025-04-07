@@ -198,34 +198,34 @@ async def scrape_website(url: str) -> ScrapedContent:
             meta_keywords = meta_keywords_tag.get('content', '').strip()
 
         # Get main content text
-        main_content = main.get_text(separator=' ', strip=True)
-        main_content = re.sub(r'\s+', ' ', main_content)  # Normalize whitespace
-
-        # Create and cache the result
+        main_content_text = main.get_text(separator='\n', strip=True)
+        
+        # Add the missing return statement for the aiohttp path
         result = ScrapedContent(
             url=url,
             title=title,
             description=description,
-            main_content=main_content,
+            main_content=main_content_text,
             headings=headings,
             meta_keywords=meta_keywords,
             error=None,
-            used_js=needs_js
+            used_js=False # Explicitly set used_js for this path
         )
         content_cache[url] = result
         return result
 
     except Exception as e:
-        logger.error(f"Error scraping {url}: {str(e)}")
+        logger.error(f"Error scraping {url}: {str(e)}", exc_info=True)
+        # Ensure description and used_js are provided in the error case too
         return ScrapedContent(
             url=url,
             title="Error",
-            description=None,
+            description=None, # Provide None for description
             main_content="",
             headings=[],
             meta_keywords="",
             error=str(e),
-            used_js=False
+            used_js=False # Provide False for used_js
         )
 
 async def _scrape_with_playwright(url: str, page=None) -> ScrapedContent:
@@ -244,13 +244,16 @@ async def _scrape_with_playwright(url: str, page=None) -> ScrapedContent:
             result = await _extract_content_from_page(page, url)
             return result
     except Exception as e:
+        # Ensure all fields are provided in the error case for Playwright
         return ScrapedContent(
             url=url,
-            title="",
+            title="Error",
+            description=None, # Add description=None
             main_content="",
             headings=[],
             meta_keywords="",
-            error=str(e)
+            error=str(e),
+            used_js=True # Playwright was attempted, so set used_js=True
         )
 
 async def _extract_content_from_page(page, url: str) -> ScrapedContent:
@@ -274,13 +277,24 @@ async def _extract_content_from_page(page, url: str) -> ScrapedContent:
             return meta ? meta.getAttribute('content') : '';
         }
     """)
+    # Extract meta description using Playwright
+    meta_description = await page.evaluate("""
+        () => {
+            const meta = document.querySelector('meta[name="description"]');
+            return meta ? meta.getAttribute('content') : null;
+        }
+    """)
+
+    # Instantiate ScrapedContent with all required fields
     return ScrapedContent(
         url=url,
         title=title or "",
+        description=meta_description, # Add description
         main_content=main_content or "",
         headings=headings or [],
         meta_keywords=meta_keywords or "",
-        error=None
+        error=None,
+        used_js=True # Set used_js to True for Playwright path
     )
 
 async def _scrape_with_beautifulsoup(url: str) -> ScrapedContent:

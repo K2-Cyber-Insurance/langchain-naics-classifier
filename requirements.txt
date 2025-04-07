@@ -1,25 +1,8 @@
+# LangChain and OpenAI
+langchain>=0.3.0
+langchain-core>=0.1.0
+langchain-openai==0.1.2
 openai>=1.12.0
-langchain>=0.1.0
-langchain-openai>=0.0.5
-requests>=2.31.0
-beautifulsoup4>=4.9.3
-python-dotenv>=1.0.0
-playwright>=1.40.0
-pydantic>=2.6.0
-pandas>=2.2.0
-numpy>=1.26.0
-tqdm>=4.66.0
-validators>=0.22.0
-python-slugify>=8.0.0
-lxml>=5.1.0  # For better HTML parsing
-aiohttp>=3.8.1  # For async requests
-cachetools>=5.3.0  # For caching responses
-
-# Test dependencies
-pytest>=8.0.0
-pytest-asyncio>=0.23.0
-aioresponses>=0.7.5
-pytest-cov>=4.1.0  # For coverage reporting
 
 # Web Framework
 fastapi>=0.68.0
@@ -27,15 +10,29 @@ uvicorn>=0.15.0
 jinja2>=3.0.0
 python-multipart>=0.0.5
 
+# Web Scraping
+beautifulsoup4>=4.9.3
+playwright>=1.20.0
+aiohttp>=3.8.1
+
 # PDF Processing
-pdfplumber>=0.10.3
+pdfplumber>=0.7.0
 
 # Vector Database
-pinecone>=6.0.0
-
-# OpenAI
-openai>=1.0.0
+pinecone-client>=2.2.4
 
 # Utilities
 python-dotenv>=0.19.0
 tqdm>=4.65.0
+
+# Test dependencies
+pytest>=8.0.0
+pytest-asyncio>=0.23.0
+aioresponses>=0.7.5
+pytest-cov>=4.1.0
+
+# Added community package
+langchain-text-splitters==0.3.8
+langchain-community==0.3.21
+langsmith==0.3.24
+pinecone==6.0.2
