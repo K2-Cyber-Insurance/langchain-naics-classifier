@@ -1,273 +1,122 @@
-# Web Scraper with JavaScript Support
+# NAICS Classifier Application
 
-A robust web scraper that supports both static and JavaScript-rendered websites, built with Python, BeautifulSoup, and Playwright.
-
-## Features
-
-- Scrape static websites using BeautifulSoup
-- Scrape JavaScript-rendered websites using Playwright
-- Extract titles, main content, headings, and meta keywords
-- Handle invalid URLs and errors gracefully
-- Content caching to reduce redundant requests
-- Comprehensive test suite
-
-## Installation
-
-1. Clone the repository:
-```bash
-git clone https://github.com/yourusername/web-scraper.git
-cd web-scraper
-```
-
-2. Create and activate a virtual environment:
-```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-3. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-4. Install Playwright browsers:
-```bash
-playwright install
-```
-
-## Usage
-
-### Basic Usage
-
-```python
-import asyncio
-from tools.scraper import scrape_website
-
-async def main():
-    # Scrape a static website
-    result = await scrape_website("https://example.com", use_js=False)
-    print(f"Title: {result.title}")
-    print(f"Main content: {result.main_content}")
-
-    # Scrape a JavaScript-rendered website
-    result = await scrape_website("https://example.com", use_js=True)
-    print(f"Title: {result.title}")
-    print(f"Main content: {result.main_content}")
-
-if __name__ == "__main__":
-    asyncio.run(main())
-```
-
-### Testing
-
-Run the test suite:
-```bash
-python -m pytest tests/test_scraper.py -v
-```
-
-Test on real websites:
-```bash
-python test_real_sites.py
-```
+This project provides a tool to classify businesses based on their website content or description using the NAICS (North American Industry Classification System). It includes a web scraper, a classification engine using OpenAI and Pinecone, a FastAPI backend API, and a Next.js frontend.
 
 ## Project Structure
 
 ```
 .
-├── README.md
-├── requirements.txt
-├── test_real_sites.py
-├── tests/
-│   └── test_scraper.py
-└── tools/
-    └── scraper.py
+├── README.md             # This file
+├── .env                  # Backend environment variables (needs to be created)
+├── app.py                # FastAPI application entry point
+├── requirements.txt      # Python backend dependencies
+├── chains/               # LangChain implementation details
+├── tools/                # Helper scripts (scraper, data processing)
+├── tests/                # Python tests for the backend
+├── frontend-next/        # Next.js frontend application
+│   ├── README.md         # Frontend specific README
+│   ├── package.json      # Frontend dependencies
+│   ├── .env.local        # Frontend environment variables (optional)
+│   └── ... (other Next.js files)
+├── reference-docs/       # Folder for NAICS reference documents (e.g., PDF)
+└── ... (other config files like .gitignore, pytest.ini)
 ```
+
+## Backend Setup (FastAPI)
+
+1.  **Clone the repository:**
+    ```bash
+    git clone https://github.com/K2-Insurance/naics-classifier-scrapper.git
+    cd naics-classifier-scrapper
+    ```
+
+2.  **Create and activate a Python virtual environment:**
+    ```bash
+    python -m venv .venv
+    source .venv/bin/activate  # On Windows use: .venv\Scripts\activate
+    ```
+
+3.  **Install Python dependencies:**
+    ```bash
+    pip install -r requirements.txt
+    ```
+
+4.  **Install Playwright browsers:**
+    (Required for the web scraper if scraping JS-heavy sites)
+    ```bash
+    playwright install
+    ```
+
+5.  **Set up environment variables:**
+    Create a `.env` file in the project root directory and add the necessary keys:
+    ```env
+    OPENAI_API_KEY=your_openai_api_key
+    PINECONE_API_KEY=your_pinecone_api_key
+    # Add any other required backend variables here
+    ```
+
+6.  **Run the FastAPI server:**
+    ```bash
+    uvicorn app:app --reload --port 8000
+    ```
+    The API will be available at `http://localhost:8000`.
+
+## Frontend Setup (Next.js)
+
+1.  **Navigate to the frontend directory:**
+    ```bash
+    cd frontend-next
+    ```
+
+2.  **Install Node.js dependencies:**
+    ```bash
+    npm install
+    ```
+
+3.  **Set up environment variables (Optional):**
+    If the frontend needs to know the backend API URL explicitly (though it's often handled via proxy or relative paths), you can create a `.env.local` file in the `frontend-next` directory:
+    ```env
+    NEXT_PUBLIC_API_URL=http://localhost:8000
+    ```
+    *Note: The current setup uses a relative path `/api/classify` which Next.js proxies to the backend during development.*
+
+4.  **Run the Next.js development server:**
+    ```bash
+    npm run dev
+    ```
+    The frontend will be available at `http://localhost:3000`.
+
+## Running Tests (Backend)
+
+1.  **Ensure you are in the project root directory** with the virtual environment activated.
+2.  **Run pytest:**
+    ```bash
+    pytest tests/ -v
+    ```
+
+## Data Processing (Optional Initial Setup)
+
+If you need to process the NAICS manual PDF to populate the Pinecone index:
+
+1.  Place your NAICS manual PDF in the `reference-docs/` directory.
+2.  Run the chunking script (verify the script name in `tools/`):
+    ```bash
+    # Example: python tools/process_naics_pdf.py
+    ```
+3.  Run the embedding creation script (verify the script name in `tools/`):
+    ```bash
+    # Example: python tools/create_embeddings.py
+    ```
 
 ## Contributing
 
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
+1.  Fork the repository.
+2.  Create a feature branch (`git checkout -b feature/your-feature`).
+3.  Commit your changes (`git commit -m 'Add some feature'`).
+4.  Push to the branch (`git push origin feature/your-feature`).
+5.  Open a Pull Request.
 
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- [BeautifulSoup](https://www.crummy.com/software/BeautifulSoup/) for HTML parsing
-- [Playwright](https://playwright.dev/) for JavaScript rendering
-- [aiohttp](https://docs.aiohttp.org/) for async HTTP requests
-
-# LangChain NAICS Classifier
-
-A tool for processing NAICS (North American Industry Classification System) codes and classifying businesses using OpenAI embeddings and Pinecone vector search.
-
-## Features
-
-- Web scraping with JavaScript support
-- PDF processing of NAICS manual
-- Text chunking and embedding generation
-- Vector search for NAICS code classification
-- FastAPI frontend for testing
-
-## Components
-
-### Web Scraper
-- Scrape static and JavaScript-rendered websites
-- Extract titles, main content, headings, and meta keywords
-- Handle invalid URLs and errors gracefully
-- Content caching to reduce redundant requests
-
-### NAICS Processing
-- Extract text from NAICS manual PDF
-- Chunk text into individual NAICS code entries
-- Process descriptions and cross-references
-- Generate embeddings using OpenAI
-- Store vectors in Pinecone for similarity search
-
-## Installation
-
-1. Clone the repository:
-```bash
-git clone https://github.com/K2-Insurance/naics-classifier-scrapper.git
-cd naics-classifier-scrapper
-```
-
-2. Create and activate a virtual environment:
-```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-```
-
-3. Install dependencies:
-```bash
-pip install -r requirements.txt
-```
-
-4. Install Playwright browsers:
-```bash
-playwright install
-```
-
-5. Set up environment variables in `.env`:
-```env
-OPENAI_API_KEY=your_openai_api_key
-PINECONE_API_KEY=your_pinecone_api_key
-```
-
-## Usage
-
-### Processing NAICS Manual
-
-1. Place your NAICS manual PDF in the `reference-docs` directory
-
-2. Process the PDF and create chunks:
-```bash
-python tools/test_chunking.py
-```
-
-3. Create embeddings and store in Pinecone:
-```bash
-python tools/create_embeddings.py
-```
-
-4. Test the embeddings:
-```bash
-python tools/test_query.py
-```
-
-### Web Scraping
-
-```python
-import asyncio
-from tools.scraper import scrape_website
-
-async def main():
-    # Scrape a static website
-    result = await scrape_website("https://example.com", use_js=False)
-    print(f"Title: {result.title}")
-    print(f"Main content: {result.main_content}")
-
-    # Scrape a JavaScript-rendered website
-    result = await scrape_website("https://example.com", use_js=True)
-    print(f"Title: {result.title}")
-    print(f"Main content: {result.main_content}")
-
-if __name__ == "__main__":
-    asyncio.run(main())
-```
-
-### Testing
-
-Run the test suite:
-```bash
-python -m pytest tests/ -v
-```
-
-Test on real websites:
-```bash
-python test_real_sites.py
-```
-
-## Project Structure
-
-```
-.
-├── README.md
-├── requirements.txt
-├── tools/
-│   ├── scraper.py
-│   ├── pdf_processor.py
-│   ├── test_chunking.py
-│   ├── create_embeddings.py
-│   └── test_query.py
-├── tests/
-│   ├── test_scraper.py
-│   └── test_pdf_processor.py
-├── frontend/
-│   ├── app.py
-│   ├── templates/
-│   └── static/
-└── reference-docs/    # Place NAICS manual PDF here
-```
-
-## Development Workflow
-
-1. **PDF Processing**
-   - Place NAICS manual in `reference-docs/`
-   - Run chunking script to extract and structure content
-   - Review chunks in `chunking_results/` directory
-
-2. **Embedding Creation**
-   - Run embedding script to process chunks
-   - Vectors are stored in Pinecone index
-   - Test queries to verify embedding quality
-
-3. **Web Scraping**
-   - Use scraper to get business descriptions
-   - Process content for classification
-   - Match against NAICS embeddings
-
-## Contributing
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/amazing-feature`)
-3. Commit your changes (`git commit -m 'Add some amazing feature'`)
-4. Push to the branch (`git push origin feature/amazing-feature`)
-5. Open a Pull Request
-
-## License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
-## Acknowledgments
-
-- [OpenAI](https://openai.com/) for embeddings generation
-- [Pinecone](https://www.pinecone.io/) for vector search
-- [BeautifulSoup](https://www.crummy.com/software/BeautifulSoup/) for HTML parsing
-- [Playwright](https://playwright.dev/) for JavaScript rendering
-- [PDFPlumber](https://github.com/jsvine/pdfplumber) for PDF text extraction
 
